@@ -4,8 +4,31 @@ import { storage } from "./storage";
 import { insertContactMessageSchema } from "@shared/schema";
 import { z } from "zod";
 import { sendContactEmail } from "./email";
+import { checkDatabaseHealth } from "./db";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Health check endpoint
+  app.get("/api/health", async (req, res) => {
+    try {
+      const dbHealthy = await checkDatabaseHealth();
+      const status = dbHealthy ? "healthy" : "unhealthy";
+      const statusCode = dbHealthy ? 200 : 503;
+      
+      res.status(statusCode).json({
+        status,
+        timestamp: new Date().toISOString(),
+        database: dbHealthy ? "connected" : "disconnected"
+      });
+    } catch (error) {
+      res.status(503).json({
+        status: "unhealthy",
+        timestamp: new Date().toISOString(),
+        database: "error",
+        error: "Health check failed"
+      });
+    }
+  });
+
   // Contact form submission endpoint
   app.post("/api/contact", async (req, res) => {
     try {

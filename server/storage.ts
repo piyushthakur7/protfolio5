@@ -1,11 +1,14 @@
-import { users, contactMessages, type User, type InsertUser, type ContactMessage, type InsertContactMessage } from "@shared/schema";
+import { users, contactMessages, type User, type InsertUser, type ContactMessage, type InsertContactMessage, insertUserWithHashSchema } from "@shared/schema";
 import { db } from "./db";
-import { eq } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
+import bcrypt from "bcryptjs";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  createUserWithPassword(username: string, password: string): Promise<User>;
+  verifyUserPassword(username: string, password: string): Promise<User | null>;
   createContactMessage(message: InsertContactMessage): Promise<ContactMessage>;
   getContactMessages(): Promise<ContactMessage[]>;
 }
@@ -21,12 +24,32 @@ export class DatabaseStorage implements IStorage {
     return user || undefined;
   }
 
+  // Internal use only - requires pre-hashed password
   async createUser(insertUser: InsertUser): Promise<User> {
+    // This should only be used with insertUserWithHashSchema data
+    const validatedUser = insertUserWithHashSchema.parse(insertUser);
     const [user] = await db
       .insert(users)
-      .values(insertUser)
+      .values(validatedUser)
       .returning();
     return user;
+  }
+
+  async createUserWithPassword(username: string, password: string): Promise<User> {
+    const passwordHash = await bcrypt.hash(password, 12);
+    const [user] = await db
+      .insert(users)
+      .values({ username, passwordHash })
+      .returning();
+    return user;
+  }
+
+  async verifyUserPassword(username: string, password: string): Promise<User | null> {
+    const user = await this.getUserByUsername(username);
+    if (!user) return null;
+    
+    const isValid = await bcrypt.compare(password, user.passwordHash);
+    return isValid ? user : null;
   }
 
   async createContactMessage(insertMessage: InsertContactMessage): Promise<ContactMessage> {
@@ -38,8 +61,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getContactMessages(): Promise<ContactMessage[]> {
-    const messages = await db.select().from(contactMessages);
-    return messages.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    const messages = await db
+      .select()
+      .from(contactMessages)
+      .orderBy(desc(contactMessages.createdAt));
+    return messages;
   }
 }
 

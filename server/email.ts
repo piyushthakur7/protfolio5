@@ -40,9 +40,12 @@ Email: ${formData.email}
 Message: ${formData.message}
     `;
 
+    const toEmail = process.env.CONTACT_EMAIL || 'tpiyush300@gmail.com';
+    const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'tpiyush300@gmail.com';
+    
     await mailService.send({
-      to: 'tpiyush300@gmail.com',
-      from: 'tpiyush300@gmail.com', // Using your verified email as sender
+      to: toEmail,
+      from: fromEmail,
       subject: `Portfolio Contact: ${formData.name}`,
       text: emailText,
       html: emailHtml,
